@@ -64,6 +64,8 @@ export const config = {
 		spamMessageCount: 6,
 		/** Time window (ms) for rapid-message spam detection */
 		spamWindowMs: 8_000,
+		/** How long (ms) after catching a spammer their further spam is only deleted */
+		spamCaughtWindowMs: 10_000,
 		/** Max rubies before a save is considered cheated */
 		maxRubies: 5_000_000,
 	},
