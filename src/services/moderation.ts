@@ -38,6 +38,9 @@ export class ModerationService {
 	/** Tracks the last post time per channel per user for cross-channel spam detection */
 	private _channelsPostedIn: Record<string, Record<string, number>> = {};
 
+	/** Tracks when each user was last caught spamming */
+	private _spamCaughtAt: Record<string, number> = {};
+
 	/**
 	 * Runs all auto-moderation checks against a guild message.
 	 *
@@ -291,6 +294,24 @@ export class ModerationService {
 	}
 
 	/**
+	 * Marks a user as caught spamming.
+	 *
+	 * @returns false if the user was already caught moments ago.
+	 */
+	private markSpammerCaught(userId: string, currentTime: number): boolean {
+		const caughtAt = this._spamCaughtAt[userId];
+		if (
+			caughtAt !== undefined &&
+			currentTime - caughtAt < config.moderation.spamCaughtWindowMs
+		) {
+			return false;
+		}
+
+		this._spamCaughtAt[userId] = currentTime;
+		return true;
+	}
+
+	/**
 	 * Detects and bans new members sending messages too rapidly.
 	 *
 	 * @returns true if the user was detected as a rapid-message spammer and was handled.
@@ -323,6 +344,12 @@ export class ModerationService {
 				newest !== undefined &&
 				oldest - newest > -config.moderation.spamWindowMs
 			) {
+				// Messages posted while the ban is in progress can outlive it
+				if (!this.markSpammerCaught(userId, currentTime)) {
+					await message.delete().catch(handleDiscordError);
+					return true;
+				}
+
 				audit('moderation.rapid_message_spam', {
 					action: 'ban',
 					channelId: message.channel.id,
@@ -341,7 +368,11 @@ export class ModerationService {
 						deleteMessageSeconds: 7 * 24 * 60 * 60,
 						reason: 'spamming',
 					})
-					.catch(console.error);
+					.catch((error) => {
+						console.error(error);
+						// Lets the next spam message retry the ban
+						delete this._spamCaughtAt[userId];
+					});
 
 				if (auditChannel?.isTextBased()) {
 					await auditChannel
@@ -397,6 +428,12 @@ export class ModerationService {
 			const last = timestamps[timestamps.length - 1];
 
 			if (first !== undefined && last !== undefined && first - last > -10_000) {
+				// Messages posted while the ban is in progress can outlive it
+				if (!this.markSpammerCaught(userId, currentTime)) {
+					await message.delete().catch(handleDiscordError);
+					return;
+				}
+
 				audit('moderation.cross_channel_spam', {
 					action: 'ban',
 					channelIds: channelKeys,
@@ -413,7 +450,11 @@ export class ModerationService {
 						deleteMessageSeconds: 7 * 24 * 60 * 60,
 						reason: 'spamming',
 					})
-					.catch(console.error);
+					.catch((error) => {
+						console.error(error);
+						// Lets the next spam message retry the ban
+						delete this._spamCaughtAt[userId];
+					});
 
 				if (auditChannel?.isTextBased()) {
 					await auditChannel
