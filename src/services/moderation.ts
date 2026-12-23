@@ -11,7 +11,7 @@ const IGNORED_DISCORD_ERRORS = new Set([
 	RESTJSONErrorCodes.CannotSendMessagesToThisUser,
 ]);
 
-const AUTO_BAN_WORDS = ['nigger', 'nigga', 'jew', 'n1gger', 'n!gger'];
+const AUTO_BAN_WORDS = ['nigger', 'nigga', 'n1gger', 'n!gger'];
 
 /**
  * Silently ignores expected Discord API errors (e.g. message already deleted, DMs disabled)
